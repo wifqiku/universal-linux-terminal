@@ -228,14 +228,10 @@ class MainActivity : Activity() {
     }
 
     private fun append(value: String, color: Int) {
-        val start = output.text.length
-        output.append(value)
-        output.text.setSpan(
-            android.text.style.ForegroundColorSpan(color),
-            start,
-            output.text.length,
-            android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
-        )
+        val styled = android.text.SpannableString(value).apply {
+            setSpan(android.text.style.ForegroundColorSpan(color), 0, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        output.append(styled)
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
