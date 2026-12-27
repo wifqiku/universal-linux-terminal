@@ -99,7 +99,7 @@ class MainActivity : Activity() {
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
             textSize = 14f
-            singleLine = true
+            setSingleLine(true)
             imeOptions = EditorInfo.IME_ACTION_SEND
             setBackgroundColor(Color.rgb(31, 38, 42))
             setPadding(dp(10), dp(4), dp(10), dp(4))
