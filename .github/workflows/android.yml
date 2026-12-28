@@ -23,6 +23,8 @@ jobs:
       - name: Install xterm.js assets
         run: npm install --prefix app/src/main/assets/terminal --no-audit --no-fund
       - uses: android-actions/setup-android@v3
+        with:
+          packages: ''
       - name: Install Android NDK and CMake
         run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@v4
