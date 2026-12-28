@@ -1,48 +1,36 @@
 # Universal Linux Terminal
 
-A no-root Android ARM64 terminal that installs a lightweight Linux userspace inside the app's private storage.
+A no-root Android ARM64 terminal for running a Debian Linux userspace with PRoot.
 
-## Current implementation
+## Current runtime
+- Debian 12 (Bookworm) ARM64 root filesystem.
+- PRoot ARM64 downloaded and SHA-256 verified.
+- Debian rootfs archive downloaded from Termux PRoot-Distro v4.17.3 and SHA-256 verified before extraction.
+- XZ-compressed tar extraction with archive path traversal checks.
+- App-private rootfs storage and Android DNS configuration.
+- APT package manager (`apt` / `apt-get`).
 
-- Android Kotlin app with terminal-style command interface.
-- Downloads a PRoot ARM64 binary and verifies its published SHA-256 digest.
-- Downloads the official Alpine Linux 3.25.0 aarch64 minirootfs and verifies the mirror-provided SHA-256 checksum before extraction.
-- Extracts the root filesystem into app-private storage with archive path checks.
-- Runs commands inside the Linux userspace through PRoot.
-- Supports basic command history in memory, stop button, and Android-shell fallback before installation.
-
-## Install Linux environment
-
+## First install
 1. Install and open the APK.
-2. Connect to Wi-Fi (recommended).
-3. Tap **INSTALL LINUX (PRoot + Alpine)** and wait for download and extraction.
-4. Run `apk update`.
-5. Install tools, for example:
-   ```sh
-   apk add bash git python3 py3-pip nodejs npm curl wget nano
-   ```
+2. Connect to Wi-Fi; Debian rootfs download is approximately 43 MB compressed.
+3. Tap **INSTALL DEBIAN 12 (PRoot + APT)** and wait for extraction.
+4. Run:
 
-The first root filesystem download is approximately 4 MB compressed; package installations require additional storage and data.
+```sh
+apt update
+apt upgrade
+apt install git python3 python3-pip nodejs npm bash curl wget nano build-essential
+```
 
-## Important: distro status
-
-The current runtime is **Alpine Linux**, so its package manager is `apk`, not Debian/Ubuntu `apt`. Debian/Ubuntu support is not yet implemented. The app is not yet a full interactive PTY terminal: commands run as separate shell processes, so interactive programs such as `nano`, `vim`, `top`, and interactive SSH sessions are not supported yet.
-
-## Device compatibility and limits
-
-- Android 8.0+ (API 26+) and ARM64/aarch64.
-- Designed for unrooted Android devices such as Realme C67 4G.
-- PRoot does not provide a real Linux kernel, root privileges, kernel modules, systemd, or hardware drivers.
-- Some GitHub projects will not work because they need unsupported kernel features, privileged operations, x86 binaries, or desktop services.
-- Commands run under the app's Android UID. PRoot's fake-root mode does not grant Android root access.
+## Notes
+- Existing Alpine installations are not treated as Debian; the installer replaces the old Alpine rootfs with Debian.
+- The first install needs several hundred MB of free space after package installation; larger development toolchains need more.
+- PRoot does not grant real Android root access and does not provide a separate Linux kernel, systemd, kernel modules, or hardware drivers.
+- This app still runs commands as separate shell processes; full PTY features such as interactive nano/vim/top/SSH sessions are not implemented yet.
+- Some GitHub projects will not work if they require privileged kernel features, x86 binaries, system services, or desktop services.
 - The app does not auto-run scripts from cloned repositories.
 
-## Build
-
-GitHub Actions builds a debug APK and uploads it as `universal-linux-terminal-debug`.
-
-## Third-party components
-
-- PRoot Android ARM64 build: `ahmed-alnassif/proot`, distributed under AGPL-3.0. See its upstream repository and license.
-- Alpine Linux minirootfs: official Alpine Linux distribution.
-- Apache Commons Compress and XZ for Java: archive extraction libraries.
+## Sources and licenses
+- Debian 12 Bookworm rootfs: Termux PRoot-Distro v4.17.3 release asset (ARM64).
+- PRoot Android ARM64 build: ahmed-alnassif/proot (AGPL-3.0).
+- Apache Commons Compress and XZ for Java.
