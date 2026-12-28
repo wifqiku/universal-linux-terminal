@@ -10,6 +10,9 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
+import android.widget.EditText
+import android.view.inputmethod.EditorInfo
+import android.text.InputType
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.view.ViewGroup
@@ -20,6 +23,7 @@ class MainActivity : Activity() {
     private lateinit var terminal: WebView
     private lateinit var status: TextView
     private lateinit var installButton: Button
+    private lateinit var commandInput: EditText
     private lateinit var runtime: LinuxRuntime
     private val worker = Executors.newCachedThreadPool()
     private val nativePty by lazy { NativePty() }
@@ -75,6 +79,35 @@ class MainActivity : Activity() {
             addJavascriptInterface(TerminalBridge(),"Android")
         }
         root.addView(terminal,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1f))
+        // Native Android input fallback: reliable keyboard entry even when WebView IME focus fails.
+        val inputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        commandInput = EditText(this).apply {
+            hint = "Ketik perintah Linux di sini…"
+            setHintTextColor(Color.LTGRAY)
+            setTextColor(Color.WHITE)
+            textSize = 14f
+            singleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            setPadding(dp(10), 0, dp(10), 0)
+            setOnEditorActionListener { _, actionId, event ->
+                if (actionId == EditorInfo.IME_ACTION_SEND ||
+                    (event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+                     event.action == android.view.KeyEvent.ACTION_DOWN)) {
+                    sendCommandInput()
+                    true
+                } else false
+            }
+        }
+        inputRow.addView(commandInput, LinearLayout.LayoutParams(0, dp(48), 1f))
+        inputRow.addView(Button(this).apply {
+            text = "KIRIM"
+            setOnClickListener { sendCommandInput() }
+        })
+        root.addView(inputRow)
         terminal.isFocusableInTouchMode = true
         val keys = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL }
         fun key(label:String, payload:String) {
@@ -179,6 +212,23 @@ class MainActivity : Activity() {
                 runOnUiThread { if(!isFinishing) status.text="Sesi terminal berhenti" }
                 starting=false
             }
+        }
+    }
+
+    private fun sendCommandInput() {
+        val text = commandInput.text?.toString().orEmpty()
+        if (text.isEmpty()) return
+        val fd = masterFd
+        if (fd < 0) {
+            status.text = "Shell belum aktif. Tekan RESTART."
+            return
+        }
+        try {
+            val bytes = (text + "\\n").toByteArray(Charsets.UTF_8)
+            nativePty.write(fd, bytes, bytes.size)
+            commandInput.text?.clear()
+        } catch (e: Exception) {
+            status.text = "Input gagal: ${e.message}"
         }
     }
 
