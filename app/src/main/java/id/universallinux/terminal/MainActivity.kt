@@ -224,7 +224,7 @@ class MainActivity : Activity() {
             return
         }
         try {
-            val bytes = (text + "\\n").toByteArray(Charsets.UTF_8)
+            val bytes = (text + "\n").toByteArray(Charsets.UTF_8)
             nativePty.write(fd, bytes, bytes.size)
             commandInput.text?.clear()
         } catch (e: Exception) {
