@@ -88,7 +88,7 @@ class LinuxRuntime(private val context: Context) {
             rootfsTar.delete()
         }
         val checks = listOf(
-            "PRoot executable" to proot.canExecute(),
+            "PRoot binary file" to proot.isFile,
             "/etc/debian_version" to File(rootfs, "etc/debian_version").isFile,
             "/bin/bash" to (File(rootfs, "bin/bash").exists() || File(rootfs, "usr/bin/bash").exists()),
             "/usr/bin/apt" to (File(rootfs, "usr/bin/apt").exists() || File(rootfs, "usr/bin/apt-get").exists())
