@@ -15,7 +15,9 @@ class LinuxRuntime(private val context: Context) {
     private val base = File(context.filesDir, "linux")
     val rootfs = File(base, "rootfs")
     private val binDir = File(base, "bin")
-    private val proot = File(binDir, "proot")
+    // Android only permits reliable native execution from PackageManager nativeLibraryDir.
+    private val nativeDir = File(context.applicationInfo.nativeLibraryDir)
+    private val proot = File(nativeDir, "libproot.so")
     private val cache = File(context.cacheDir, "linux-install")
     private val prootZip = File(cache, "proot-aarch64.zip")
     private val rootfsTar = File(cache, "debian-bookworm-aarch64.tar.xz")
@@ -31,33 +33,8 @@ class LinuxRuntime(private val context: Context) {
     fun install(progress: (String) -> Unit) {
         cancelled = false
         base.mkdirs(); cache.mkdirs(); binDir.mkdirs()
-        if (!proot.exists() || !proot.canExecute()) {
-            progress("Mengunduh PRoot ARM64…")
-            download(prootUrl, prootZip)
-            if (!sha256(prootZip).equals(prootSha256, true)) { prootZip.delete(); error("Checksum PRoot tidak cocok. Unduh ulang diperlukan.") }
-            progress("Memasang PRoot…")
-            ZipInputStream(BufferedInputStream(prootZip.inputStream())).use { zip ->
-                while (true) {
-                    check(!cancelled) { "Instalasi dibatalkan." }
-                    val entry = zip.nextEntry ?: break
-                    val out = File(binDir, entry.name).canonicalFile
-                    check(out.path.startsWith(binDir.canonicalPath + File.separator)) { "Arsip PRoot tidak valid." }
-                    if (entry.isDirectory) out.mkdirs() else {
-                        out.parentFile?.mkdirs()
-                        FileOutputStream(out).use { zip.copyTo(it) }
-                        if (entry.name == "proot" || entry.name.endsWith("/proot") ||
-                            entry.name == "loader" || entry.name.endsWith("/loader") ||
-                            entry.name == "loader32" || entry.name.endsWith("/loader32")) out.setExecutable(true)
-                    }
-                    zip.closeEntry()
-                }
-            }
-            if (!proot.exists()) {
-                val candidate = binDir.walkTopDown().firstOrNull { it.isFile && it.name == "proot" }
-                    ?: error("Binary PRoot tidak ditemukan dalam arsip.")
-                candidate.copyTo(proot, true); proot.setExecutable(true)
-            }
-            prootZip.delete()
+        check(proot.isFile && proot.canExecute()) {
+            "Binary PRoot tidak tersedia atau tidak bisa dieksekusi dari nativeLibraryDir: ${proot.absolutePath}. Pasang ulang APK resmi yang memuat PRoot ARM64."
         }
         if (!File(rootfs, "etc/debian_version").exists()) {
             progress("Mengunduh Debian 12 Bookworm ARM64 (sekitar 43 MB)…")
@@ -125,7 +102,7 @@ class LinuxRuntime(private val context: Context) {
 
 
     fun interactiveCommand(): Array<String> {
-        val loader = binDir.walkTopDown().firstOrNull { it.isFile && it.name == "loader" }
+        val loader = File(nativeDir, "libproot_loader.so").takeIf { it.isFile && it.canExecute() }
         val args = mutableListOf(proot.absolutePath, "--link2symlink", "-0", "-r", rootfs.absolutePath,
             "-b", "/dev", "-b", "/proc", "-b", "/sys", "-w", "/root",
             "/bin/bash", "--login")
