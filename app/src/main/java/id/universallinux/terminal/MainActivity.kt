@@ -82,7 +82,7 @@ class MainActivity : Activity() {
                     refreshStatus()
                     installButton.text="DEBIAN OK"
                     installButton.isEnabled=true
-                    terminal.evaluateJavascript("if(window.termWrite)termWrite('XElbMzJtRGViaWFuIDEyIHNpYXAgZGlndW5ha2FuXHJcblxu')",null)
+                    terminal.evaluateJavascript("if(window.Android)Android.start()",null)
                 }
             } catch(e:Exception) {
                 runOnUiThread { status.text="Instalasi gagal: ${e.message}"; installButton.isEnabled=true }
@@ -133,7 +133,7 @@ class MainActivity : Activity() {
                     val n=nativePty.read(masterFd,buffer)
                     if(n<=0) break
                     val b64=Base64.encodeToString(buffer,0,n,Base64.NO_WRAP)
-                    runOnUiThread { if(!isFinishing) terminal.evaluateJavascript("window.termWrite('$b64')",null) }
+                    terminal.evaluateJavascript("if(window.Android)Android.start()",null)
                 }
             } catch(e:Exception) {
                 runOnUiThread { status.text="PTY: ${e.message}" }
