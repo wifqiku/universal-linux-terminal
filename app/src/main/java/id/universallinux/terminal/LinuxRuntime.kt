@@ -28,13 +28,13 @@ class LinuxRuntime(private val context: Context) {
     @Volatile var cancelled = false
     @Volatile private var activeProcess: Process? = null
 
-    fun isInstalled(): Boolean = proot.canExecute() && File(rootfs, "etc/debian_version").exists() && File(rootfs, "usr/bin/apt").exists()
+    fun isInstalled(): Boolean = proot.isFile && File(rootfs, "etc/debian_version").exists() && File(rootfs, "usr/bin/apt").exists()
 
     fun install(progress: (String) -> Unit) {
         cancelled = false
         base.mkdirs(); cache.mkdirs(); binDir.mkdirs()
-        check(proot.isFile && proot.canExecute()) {
-            "Binary PRoot tidak tersedia atau tidak bisa dieksekusi dari nativeLibraryDir: ${proot.absolutePath}. Pasang ulang APK resmi yang memuat PRoot ARM64."
+        check(proot.isFile) {
+            "File Binary PRoot tidak ditemukan di nativeLibraryDir: ${proot.absolutePath}. Pasang ulang APK resmi yang memuat PRoot ARM64."
         }
         if (!File(rootfs, "etc/debian_version").exists()) {
             progress("Mengunduh Debian 12 Bookworm ARM64 (sekitar 43 MB)…")
