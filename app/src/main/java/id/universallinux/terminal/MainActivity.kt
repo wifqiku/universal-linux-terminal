@@ -49,9 +49,9 @@ class MainActivity : Activity() {
         buildUi()
         printLine("UNIVERSAL LINUX TERMINAL", green)
         printLine("Android ARM64 • tanpa root")
-        printLine("Runtime Linux: ${if (runtime.isInstalled()) "Alpine Linux terpasang" else "belum dipasang"}")
+        printLine("Runtime Linux: ${if (runtime.isInstalled()) "Debian 12 Bookworm terpasang" else "Debian belum dipasang"}")
         printLine("Tekan INSTALL LINUX untuk mengunduh PRoot dan root filesystem.")
-        printLine("Catatan: tahap runtime awal menggunakan Alpine Linux (apk), bukan Debian/Ubuntu (apt).")
+        printLine("Runtime: Debian 12 Bookworm ARM64 • manajer paket APT.")
         printLine("Ketik help untuk bantuan.")
         updateStatus()
         printPrompt()
@@ -97,7 +97,7 @@ class MainActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
         installButton = Button(this).apply {
-            text = if (runtime.isInstalled()) "LINUX TERPASANG" else "INSTALL LINUX (PRoot + Alpine)"
+            text = if (runtime.isInstalled()) "LINUX TERPASANG" else "INSTALL DEBIAN 12 (PRoot + APT)"
             isEnabled = !runtime.isInstalled()
             setOnClickListener { installLinux() }
         }
@@ -163,8 +163,8 @@ class MainActivity : Activity() {
             command == "clear" -> { output.text = ""; printPrompt(); return }
             command == "help" -> {
                 printLine("Perintah: help, clear, pwd, cd, exit")
-                printLine("Setelah instalasi: apk update; apk add git python3 py3-pip nodejs npm bash curl wget nano")
-                printLine("Contoh: git --version | python3 --version | apk add build-base")
+                printLine("Setelah instalasi: apt update; apt install git python3 python3-pip nodejs npm bash curl wget nano")
+                printLine("Contoh: git --version | python3 --version | apt install build-essential")
                 printLine("Perintah berjalan di lingkungan Linux terpisah, bukan Android host.")
                 printPrompt(); return
             }
@@ -236,7 +236,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateStatus() {
-        status.text = if (runtime.isInstalled()) "● Alpine Linux ARM64 • PRoot • tanpa root" else "○ Linux belum terpasang • Android shell saja"
+        status.text = if (runtime.isInstalled()) "● Debian 12 Bookworm ARM64 • APT • PRoot • tanpa root" else "○ Linux belum terpasang • Android shell saja"
         status.setTextColor(if (runtime.isInstalled()) green else muted)
     }
 
