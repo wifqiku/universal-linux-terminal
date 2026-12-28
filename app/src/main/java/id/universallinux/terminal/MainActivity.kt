@@ -99,7 +99,16 @@ class MainActivity : Activity() {
                     terminal.evaluateJavascript("window.startLinuxShell && window.startLinuxShell()", null)
                 }
             } catch(e:Exception) {
-                runOnUiThread { status.text="Instalasi gagal: ${e.message}"; installButton.isEnabled=true }
+                runOnUiThread {
+                    status.text="Instalasi Debian gagal"
+                    installButton.isEnabled=true
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Instalasi Debian gagal")
+                        .setMessage(e.message ?: e.javaClass.simpleName)
+                        .setPositiveButton("Tutup", null)
+                        .setNeutralButton("Coba lagi") { _, _ -> installLinux() }
+                        .show()
+                }
             }
         }
     }
