@@ -23,29 +23,37 @@ class MainActivity : Activity() {
     private lateinit var output: TextView
     private lateinit var input: EditText
     private lateinit var scroll: ScrollView
+    private lateinit var status: TextView
+    private lateinit var installButton: Button
     private lateinit var cwd: File
+    private lateinit var runtime: LinuxRuntime
     private val executor = Executors.newSingleThreadExecutor()
     private val history = mutableListOf<String>()
     private var historyIndex = 0
     @Volatile private var runningProcess: Process? = null
     @Volatile private var isRunning = false
+    private var linuxCwd = "/root"
 
     private val green = Color.rgb(100, 230, 150)
     private val background = Color.rgb(13, 17, 20)
+    private val muted = Color.rgb(160, 175, 168)
+    private val red = Color.rgb(255, 130, 120)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         cwd = filesDir
+        runtime = LinuxRuntime(this)
         window.statusBarColor = background
         window.navigationBarColor = background
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         buildUi()
-        printLine("Universal Linux Terminal", green)
-        printLine("Mode awal: Android shell (tanpa root)", green)
-        printLine("Folder kerja: ${cwd.absolutePath}")
-        printLine("")
-        printLine("Catatan: runtime Debian + PRoot belum terpasang pada versi ini.")
-        printLine("Ketik 'help' untuk melihat perintah yang tersedia.")
+        printLine("UNIVERSAL LINUX TERMINAL", green)
+        printLine("Android ARM64 • tanpa root")
+        printLine("Runtime Linux: ${if (runtime.isInstalled()) "Alpine Linux terpasang" else "belum dipasang"}")
+        printLine("Tekan INSTALL LINUX untuk mengunduh PRoot dan root filesystem.")
+        printLine("Catatan: tahap runtime awal menggunakan Alpine Linux (apk), bukan Debian/Ubuntu (apt).")
+        printLine("Ketik help untuk bantuan.")
+        updateStatus()
         printPrompt()
     }
 
@@ -55,23 +63,23 @@ class MainActivity : Activity() {
             setBackgroundColor(this@MainActivity.background)
             setPadding(dp(12), dp(8), dp(12), dp(8))
         }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val title = TextView(this).apply {
-            text = "UNIVERSAL LINUX TERMINAL"
+            text = "UNIVERSAL LINUX"
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(green)
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(42), 1f))
-        header.addView(Button(this).apply {
-            text = "CLEAR"
-            setOnClickListener { output.text = ""; printPrompt() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)))
+        header.addView(Button(this).apply { text = "CLEAR"; setOnClickListener { output.text = ""; printPrompt() } })
         root.addView(header)
+
+        status = TextView(this).apply {
+            textSize = 11f
+            setTextColor(muted)
+            setPadding(dp(4), dp(3), dp(4), dp(7))
+        }
+        root.addView(status)
 
         scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -86,16 +94,18 @@ class MainActivity : Activity() {
             gravity = Gravity.TOP or Gravity.START
         }
         scroll.addView(output)
-        root.addView(scroll, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
+        root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
 
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        installButton = Button(this).apply {
+            text = if (runtime.isInstalled()) "LINUX TERPASANG" else "INSTALL LINUX (PRoot + Alpine)"
+            isEnabled = !runtime.isInstalled()
+            setOnClickListener { installLinux() }
         }
+        root.addView(installButton, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)))
+
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         input = EditText(this).apply {
-            hint = "Ketik perintah..."
+            hint = "Ketik perintah Linux…"
             setHintTextColor(Color.GRAY)
             setTextColor(Color.WHITE)
             textSize = 14f
@@ -104,129 +114,137 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(31, 38, 42))
             setPadding(dp(10), dp(4), dp(10), dp(4))
             setOnEditorActionListener { _, actionId, _ ->
-                if (actionId == EditorInfo.IME_ACTION_SEND || actionId == EditorInfo.IME_ACTION_DONE) {
-                    submitCommand()
-                    true
-                } else false
+                if (actionId == EditorInfo.IME_ACTION_SEND || actionId == EditorInfo.IME_ACTION_DONE) { submitCommand(); true } else false
             }
         }
         controls.addView(input, LinearLayout.LayoutParams(0, dp(50), 1f))
-        controls.addView(Button(this).apply {
-            text = "RUN"
-            setOnClickListener { submitCommand() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(50)))
-        controls.addView(Button(this).apply {
-            text = "STOP"
-            setOnClickListener { stopCommand() }
-        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(50)))
+        controls.addView(Button(this).apply { text = "RUN"; setOnClickListener { submitCommand() } })
+        controls.addView(Button(this).apply { text = "STOP"; setOnClickListener { stopCommand() } })
         root.addView(controls)
         setContentView(root)
+    }
+
+    private fun installLinux() {
+        if (isRunning) return
+        isRunning = true
+        installButton.isEnabled = false
+        input.isEnabled = false
+        append("\nMemulai instalasi Linux…\n", green)
+        executor.execute {
+            try {
+                runtime.install { message -> runOnUiThread { printLine(message, muted) } }
+                runOnUiThread {
+                    printLine("Instalasi selesai. Menjalankan pemeriksaan…", green)
+                    updateStatus()
+                    installButton.text = "LINUX TERPASANG"
+                    installButton.isEnabled = false
+                    printPrompt()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    printLine("Instalasi gagal: ${e.message}", red)
+                    installButton.text = "COBA INSTALL LAGI"
+                    installButton.isEnabled = true
+                }
+            } finally {
+                isRunning = false
+                runOnUiThread { input.isEnabled = true }
+            }
+        }
     }
 
     private fun submitCommand() {
         val command = input.text.toString().trim()
         if (command.isEmpty() || isRunning) return
         input.setText("")
-        history.add(command)
-        historyIndex = history.size
+        history.add(command); historyIndex = history.size
         append("\n", Color.WHITE)
-        append("${cwd.absolutePath} $command\n", green)
         when {
-            command == "clear" -> {
-                output.text = ""
-                printPrompt()
-            }
+            command == "clear" -> { output.text = ""; printPrompt(); return }
             command == "help" -> {
-                printLine("Perintah bawaan: help, pwd, cd, clear, exit")
-                printLine("Perintah lain dijalankan melalui /system/bin/sh Android.")
-                printLine("Contoh: ls, cat, mkdir, cp, mv, rm, find, grep, git (jika tersedia).")
-                printLine("Debian/PRoot dan APT belum tersedia pada tahap ini.")
-                printPrompt()
+                printLine("Perintah: help, clear, pwd, cd, exit")
+                printLine("Setelah instalasi: apk update; apk add git python3 py3-pip nodejs npm bash curl wget nano")
+                printLine("Contoh: git --version | python3 --version | apk add build-base")
+                printLine("Perintah berjalan di lingkungan Linux terpisah, bukan Android host.")
+                printPrompt(); return
             }
-            command == "pwd" -> {
-                printLine(cwd.absolutePath)
-                printPrompt()
-            }
-            command == "exit" -> {
-                printLine("Sesi shell tetap terbuka. Gunakan tombol kembali untuk keluar dari aplikasi.")
-                printPrompt()
-            }
+            command == "exit" -> { printLine("Sesi perintah selesai."); printPrompt(); return }
             command.startsWith("cd") && (command.length == 2 || command[2].isWhitespace()) -> {
-                changeDirectory(command.removePrefix("cd").trim())
-                printPrompt()
+                val arg = command.removePrefix("cd").trim().ifBlank { "/root" }
+                val target = if (arg.startsWith("/")) arg else if (arg == "~") "/root" else "$linuxCwd/$arg"
+                val safe = shellQuote(target)
+                if (runtime.isInstalled()) runLinux("if [ -d $safe ]; then cd $safe && pwd; else echo 'cd: folder tidak ditemukan'; exit 2; fi", true)
+                else {
+                    val f = if (arg.startsWith("/")) File(arg) else File(cwd, arg)
+                    if (f.isDirectory) cwd = f.canonicalFile else printLine("cd: folder tidak ditemukan", red)
+                    printPrompt()
+                }
+                return
             }
-            else -> runShellCommand(command)
+            command == "pwd" && runtime.isInstalled() -> { printLine(linuxCwd); printPrompt(); return }
+        }
+        if (runtime.isInstalled()) {
+            val cmd = "cd ${shellQuote(linuxCwd)} 2>/dev/null || cd /root; $command"
+            runLinux(cmd, false)
+        } else runAndroidShell(command)
+    }
+
+    private fun runLinux(command: String, updateCwd: Boolean) {
+        isRunning = true; input.isEnabled = false
+        append("${linuxCwd} # $command\n", green)
+        executor.execute {
+            try {
+                val code = runtime.run(command) { line -> runOnUiThread { printLine(line) } }
+                if (updateCwd && code == 0) {
+                    val result = runtime.run("pwd") { line -> linuxCwd = line.trim().ifBlank { linuxCwd } }
+                }
+                if (code != 0) runOnUiThread { printLine("[exit code: $code]", muted) }
+            } catch (e: Exception) { runOnUiThread { printLine("Linux error: ${e.message}", red) } }
+            finally {
+                isRunning = false
+                runOnUiThread { input.isEnabled = true; printPrompt() }
+            }
         }
     }
 
-    private fun changeDirectory(argument: String) {
-        val target = when {
-            argument.isBlank() || argument == "~" -> filesDir
-            argument.startsWith("/") -> File(argument)
-            argument.startsWith("~/") -> File(filesDir, argument.substring(2))
-            else -> File(cwd, argument)
-        }.canonicalFile
-        if (target.isDirectory) cwd = target else printLine("cd: folder tidak ditemukan: $argument", Color.rgb(255, 130, 120))
-    }
-
-    private fun runShellCommand(command: String) {
-        isRunning = true
-        setControlsEnabled(false)
+    private fun runAndroidShell(command: String) {
+        isRunning = true; input.isEnabled = false
+        append("${cwd.absolutePath} $ $command\n", green)
         executor.execute {
             try {
-                val process = ProcessBuilder("/system/bin/sh", "-c", command)
-                    .directory(cwd)
-                    .redirectErrorStream(true)
-                    .apply {
-                        environment()["HOME"] = filesDir.absolutePath
-                        environment()["PWD"] = cwd.absolutePath
-                    }
-                    .start()
+                val process = ProcessBuilder("/system/bin/sh", "-c", command).directory(cwd).redirectErrorStream(true).start()
                 runningProcess = process
                 BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
                     var line: String?
-                    while (reader.readLine().also { line = it } != null) {
-                        val text = line ?: continue
-                        runOnUiThread { printLine(text) }
-                    }
+                    while (reader.readLine().also { line = it } != null) runOnUiThread { printLine(line ?: "") }
                 }
-                val finished = process.waitFor(120, TimeUnit.SECONDS)
-                if (!finished) {
-                    process.destroyForcibly()
-                    runOnUiThread { printLine("Perintah dihentikan: batas waktu 120 detik.", Color.rgb(255, 190, 90)) }
-                } else if (process.exitValue() != 0) {
-                    runOnUiThread { printLine("[exit code: ${process.exitValue()}]", Color.rgb(255, 190, 90)) }
-                }
-            } catch (e: Exception) {
-                runOnUiThread { printLine("Gagal menjalankan perintah: ${e.message}", Color.rgb(255, 130, 120)) }
-            } finally {
-                runningProcess = null
-                isRunning = false
-                runOnUiThread {
-                    setControlsEnabled(true)
-                    printPrompt()
-                }
+                if (!process.waitFor(120, TimeUnit.SECONDS)) process.destroyForcibly()
+                else if (process.exitValue() != 0) runOnUiThread { printLine("[exit code: ${process.exitValue()}]", muted) }
+            } catch (e: Exception) { runOnUiThread { printLine("Gagal: ${e.message}", red) } }
+            finally {
+                runningProcess = null; isRunning = false
+                runOnUiThread { input.isEnabled = true; printPrompt() }
             }
         }
     }
 
     private fun stopCommand() {
+        runtime.stop()
         runningProcess?.destroyForcibly()
+        if (runtime.isInstalled()) runtime.cancelled = false
         printLine("^C", Color.rgb(255, 190, 90))
     }
 
-    private fun setControlsEnabled(enabled: Boolean) {
-        input.isEnabled = enabled
+    private fun updateStatus() {
+        status.text = if (runtime.isInstalled()) "● Alpine Linux ARM64 • PRoot • tanpa root" else "○ Linux belum terpasang • Android shell saja"
+        status.setTextColor(if (runtime.isInstalled()) green else muted)
     }
 
     private fun printPrompt() {
-        append("${cwd.absolutePath} $ ", green)
+        append(if (runtime.isInstalled()) "$linuxCwd # " else "${cwd.absolutePath} $ ", green)
     }
-
-    private fun printLine(value: String, color: Int = Color.rgb(220, 226, 222)) {
-        append(value + "\n", color)
-    }
-
+    private fun shellQuote(s: String) = "'" + s.replace("'", "'\\''") + "'"
+    private fun printLine(value: String, color: Int = Color.rgb(220, 226, 222)) = append(value + "\n", color)
     private fun append(value: String, color: Int) {
         val styled = android.text.SpannableString(value).apply {
             setSpan(android.text.style.ForegroundColorSpan(color), 0, length, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -234,10 +252,10 @@ class MainActivity : Activity() {
         output.append(styled)
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
-
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     override fun onDestroy() {
+        runtime.stop()
         runningProcess?.destroyForcibly()
         executor.shutdownNow()
         super.onDestroy()
