@@ -29,7 +29,7 @@ class LinuxRuntime(private val context: Context) {
     @Volatile var cancelled = false
     @Volatile private var activeProcess: Process? = null
 
-    fun isInstalled(): Boolean = proot.isFile && File(rootfs, "etc/debian_version").exists() && File(rootfs, "usr/bin/apt").exists()
+    private fun rootfsComplete(): Boolean =\n        File(rootfs, "etc/debian_version").isFile &&\n        (File(rootfs, "bin/bash").isFile || File(rootfs, "usr/bin/bash").isFile) &&\n        (File(rootfs, "usr/bin/apt").isFile || File(rootfs, "usr/bin/apt-get").isFile)\n\n    fun isInstalled(): Boolean = proot.isFile && rootfsComplete()
 
     fun install(progress: (String) -> Unit) {
         cancelled = false
@@ -37,7 +37,7 @@ class LinuxRuntime(private val context: Context) {
         check(proot.isFile) {
             "File Binary PRoot tidak ditemukan di nativeLibraryDir: ${proot.absolutePath}. Pasang ulang APK resmi yang memuat PRoot ARM64."
         }
-        if (!File(rootfs, "etc/debian_version").exists()) {
+        if (!rootfsComplete()) {\n            // A previous interrupted extraction can leave a version file but no usable shell.\n            // Remove that partial rootfs and extract Debian cleanly on retry.\n            rootfs.deleteRecursively()
             progress("Mengunduh Debian 12 Bookworm ARM64 (sekitar 43 MB)…")
             download(debianUrl, rootfsTar)
             if (!sha256(rootfsTar).equals(debianSha256, true)) { rootfsTar.delete(); error("Checksum Debian tidak cocok. Arsip rusak dan sudah dihapus; coba instalasi ulang dengan jaringan stabil.") }
