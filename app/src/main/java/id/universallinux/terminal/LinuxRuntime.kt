@@ -114,7 +114,9 @@ class LinuxRuntime(private val context: Context) {
         } finally { activeProcess = null }
     }
 
-    fun stop() { activeProcess?.destroyForcibly(); cancelled = true }\n\n    private fun download(url: String, target: File) {
+    fun stop() { activeProcess?.destroyForcibly(); cancelled = true }
+
+    private fun download(url: String, target: File) {
         target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, target.name + ".part")
         tmp.delete()
