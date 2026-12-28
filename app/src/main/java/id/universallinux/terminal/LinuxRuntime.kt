@@ -26,7 +26,7 @@ class LinuxRuntime(private val context: Context) {
     @Volatile var cancelled = false
     @Volatile private var activeProcess: Process? = null
 
-    fun isInstalled(): Boolean = proot.canExecute() && File(rootfs, "bin/sh").exists()
+    fun isInstalled(): Boolean = proot.canExecute() && File(rootfs, "etc/debian_version").exists() && File(rootfs, "usr/bin/apt").exists()
 
     fun install(progress: (String) -> Unit) {
         cancelled = false
@@ -59,7 +59,7 @@ class LinuxRuntime(private val context: Context) {
             }
             prootZip.delete()
         }
-        if (!File(rootfs, "bin/sh").exists()) {
+        if (!File(rootfs, "etc/debian_version").exists()) {
             progress("Mengunduh Debian 12 Bookworm ARM64 (sekitar 43 MB)…")
             download(debianUrl, rootfsTar)
             check(sha256(rootfsTar).equals(debianSha256, true)) { "Checksum Debian tidak cocok. File ditolak." }
