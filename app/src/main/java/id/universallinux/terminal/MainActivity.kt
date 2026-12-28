@@ -57,6 +57,20 @@ class MainActivity : Activity() {
         bar.addView(installButton)
         bar.addView(Button(this).apply { text="RESTART"; setOnClickListener { stopPty(); startPty(24,80) } })
         root.addView(bar)
+        val keys = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL }
+        fun key(label:String, payload:String) {
+            keys.addView(Button(this@MainActivity).apply {
+                text=label
+                isAllCaps=false
+                textSize=10f
+                setPadding(dp(4),0,dp(4),0)
+                minWidth=dp(42)
+                setOnClickListener { terminal.evaluateJavascript("Android.sendInput('$payload')",null) }
+            },LinearLayout.LayoutParams(0,dp(38),1f))
+        }
+        key("CTRL+C","Aw=="); key("CTRL+D","BA=="); key("TAB","CQ=="); key("ESC","Gw==")
+        key("↑","G1tB"); key("↓","G1tC")
+        root.addView(keys)
         terminal = WebView(this).apply {
             setBackgroundColor(Color.rgb(8,11,13))
             settings.javaScriptEnabled=true
