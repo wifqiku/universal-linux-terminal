@@ -84,7 +84,7 @@ class LinuxRuntime(private val context: Context) {
                 }
             }
             val etc = File(staging, "etc"); etc.mkdirs()
-            File(etc, "resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+            File(etc, "resolv.conf").apply { delete(); writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n") }
             rootfs.deleteRecursively()
             check(staging.renameTo(rootfs)) { "Tidak dapat mengaktifkan rootfs." }
             rootfsTar.delete()
