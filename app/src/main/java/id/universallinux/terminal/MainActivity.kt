@@ -57,6 +57,17 @@ class MainActivity : Activity() {
         bar.addView(installButton)
         bar.addView(Button(this).apply { text="RESTART"; setOnClickListener { stopPty(); startPty(24,80) } })
         root.addView(bar)
+        terminal = WebView(this).apply {
+            setBackgroundColor(Color.rgb(8,11,13))
+            settings.javaScriptEnabled=true
+            settings.domStorageEnabled=false
+            settings.allowFileAccess=true
+            settings.allowContentAccess=false
+            webChromeClient=WebChromeClient()
+            webViewClient=WebViewClient()
+            addJavascriptInterface(TerminalBridge(),"Android")
+        }
+        root.addView(terminal,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1f))
         val keys = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL }
         fun key(label:String, payload:String) {
             keys.addView(Button(this@MainActivity).apply {
@@ -71,17 +82,6 @@ class MainActivity : Activity() {
         key("CTRL+C","Aw=="); key("CTRL+D","BA=="); key("TAB","CQ=="); key("ESC","Gw==")
         key("↑","G1tB"); key("↓","G1tC")
         root.addView(keys)
-        terminal = WebView(this).apply {
-            setBackgroundColor(Color.rgb(8,11,13))
-            settings.javaScriptEnabled=true
-            settings.domStorageEnabled=false
-            settings.allowFileAccess=true
-            settings.allowContentAccess=false
-            webChromeClient=WebChromeClient()
-            webViewClient=WebViewClient()
-            addJavascriptInterface(TerminalBridge(),"Android")
-        }
-        root.addView(terminal,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1f))
         setContentView(root)
     }
 
@@ -96,7 +96,9 @@ class MainActivity : Activity() {
                     refreshStatus()
                     installButton.text="DEBIAN OK"
                     installButton.isEnabled=true
-                    terminal.evaluateJavascript("if(window.Android)Android.start()",null)
+                    runOnUiThread {
+                        if (!isFinishing) terminal.evaluateJavascript("window.termWrite && window.termWrite('$b64')", null)
+                    }
                 }
             } catch(e:Exception) {
                 runOnUiThread { status.text="Instalasi gagal: ${e.message}"; installButton.isEnabled=true }
