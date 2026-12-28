@@ -34,7 +34,7 @@ class LinuxRuntime(private val context: Context) {
         if (!proot.exists() || !proot.canExecute()) {
             progress("Mengunduh PRoot ARM64…")
             download(prootUrl, prootZip)
-            check(sha256(prootZip).equals(prootSha256, true)) { "Checksum PRoot tidak cocok. File ditolak." }
+            if (!sha256(prootZip).equals(prootSha256, true)) { prootZip.delete(); error("Checksum PRoot tidak cocok. Unduh ulang diperlukan.") }
             progress("Memasang PRoot…")
             ZipInputStream(BufferedInputStream(prootZip.inputStream())).use { zip ->
                 while (true) {
@@ -62,7 +62,7 @@ class LinuxRuntime(private val context: Context) {
         if (!File(rootfs, "etc/debian_version").exists()) {
             progress("Mengunduh Debian 12 Bookworm ARM64 (sekitar 43 MB)…")
             download(debianUrl, rootfsTar)
-            check(sha256(rootfsTar).equals(debianSha256, true)) { "Checksum Debian tidak cocok. File ditolak." }
+            if (!sha256(rootfsTar).equals(debianSha256, true)) { rootfsTar.delete(); error("Checksum Debian tidak cocok. Arsip rusak dan sudah dihapus; coba instalasi ulang dengan jaringan stabil.") }
             progress("Mengekstrak Debian…")
             val staging = File(base, "rootfs-installing")
             staging.deleteRecursively(); staging.mkdirs()
@@ -152,6 +152,7 @@ class LinuxRuntime(private val context: Context) {
                 }
             } }
             check(tmp.length() > 0) { "File unduhan kosong." }
+            if (target.exists() && !target.delete()) error("Tidak dapat mengganti file unduhan lama.")
             check(tmp.renameTo(target)) { "Gagal menyimpan file unduhan." }
         } finally { c.disconnect(); tmp.delete() }
     }
