@@ -71,7 +71,13 @@ class LinuxRuntime(private val context: Context) {
                 while (true) {
                     check(!cancelled) { "Instalasi dibatalkan." }
                     val entry = tar.nextTarEntry ?: break
-                    val out = File(staging, entry.name).canonicalFile
+                    // Match proot-distro's default TARBALL_STRIP_OPT=1.
+                    val archivePath = entry.name.replace('\\', '/').trimStart('/')
+                    val slash = archivePath.indexOf('/')
+                    if (slash < 0) continue
+                    val relativePath = archivePath.substring(slash + 1).trimStart('/')
+                    if (relativePath.isEmpty()) continue
+                    val out = File(staging, relativePath).canonicalFile
                     check(out.path.startsWith(staging.canonicalPath + File.separator)) { "Arsip rootfs tidak valid." }
                     if (entry.isDirectory) out.mkdirs() else if (entry.isFile) {
                         out.parentFile?.mkdirs()
@@ -81,7 +87,10 @@ class LinuxRuntime(private val context: Context) {
                         out.parentFile?.mkdirs()
                         android.system.Os.symlink(entry.linkName, out.absolutePath)
                     } else if (entry.isLink) {
-                        hardLinks.add(out to entry.linkName)
+                        val linkPath = entry.linkName.replace('\\', '/').trimStart('/')
+                        val linkSlash = linkPath.indexOf('/')
+                        check(linkSlash >= 0) { "Target hard link rootfs tidak valid: " + entry.linkName }
+                        hardLinks.add(out to linkPath.substring(linkSlash + 1))
                     }
                 }
             }
