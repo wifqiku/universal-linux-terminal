@@ -18,10 +18,11 @@ class LinuxRuntime(private val context: Context) {
     private val proot = File(binDir, "proot")
     private val cache = File(context.cacheDir, "linux-install")
     private val prootZip = File(cache, "proot-aarch64.zip")
-    private val rootfsTar = File(cache, "alpine-minirootfs.tar.gz")
+    private val rootfsTar = File(cache, "debian-bookworm-aarch64.tar.xz")
     private val prootUrl = "https://github.com/ahmed-alnassif/proot/releases/download/v26.10.08-a179d3e/proot-aarch64.zip"
     private val prootSha256 = "d621d71fb68bf07accbada37ffc4208cf4a963eed70916ee68f848cbd9555cc3"
-    private val alpineBase = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64/"
+    private val debianUrl = "https://github.com/termux/proot-distro/releases/download/v4.17.3/debian-bookworm-aarch64-pd-v4.17.3.tar.xz"
+    private val debianSha256 = "3a841a794ae5999b33e33b329582ed0379d4f54ca62c6ce5a8eb9cff5ef8900b"
     @Volatile var cancelled = false
     @Volatile private var activeProcess: Process? = null
 
@@ -59,17 +60,14 @@ class LinuxRuntime(private val context: Context) {
             prootZip.delete()
         }
         if (!File(rootfs, "bin/sh").exists()) {
-            progress("Mengunduh Alpine Linux ARM64 (sekitar 4 MB)…")
-            val name = "alpine-minirootfs-3.25.0-aarch64.tar.gz"
-            val checksumText = URL(alpineBase + name + ".sha256").readText()
-            val expected = checksumText.trim().substringBefore(" ").trim()
-            require(expected.matches(Regex("[a-fA-F0-9]{64}"))) { "Checksum rootfs tidak valid." }
-            download(alpineBase + name, rootfsTar)
-            check(sha256(rootfsTar).equals(expected, true)) { "Checksum rootfs tidak cocok. File ditolak." }
-            progress("Mengekstrak rootfs…")
+            progress("Mengunduh Debian 12 Bookworm ARM64 (sekitar 43 MB)…")
+            download(debianUrl, rootfsTar)
+            check(sha256(rootfsTar).equals(debianSha256, true)) { "Checksum Debian tidak cocok. File ditolak." }
+            progress("Mengekstrak Debian…")
             val staging = File(base, "rootfs-installing")
             staging.deleteRecursively(); staging.mkdirs()
-            TarArchiveInputStream(GzipCompressorInputStream(BufferedInputStream(rootfsTar.inputStream()))).use { tar ->
+            TarArchiveInputStream(org.apache.commons.compress.compressors.xz.XZCompressorInputStream(BufferedInputStream(rootfsTar.inputStream()))).use { tar ->
+
                 while (true) {
                     check(!cancelled) { "Instalasi dibatalkan." }
                     val entry = tar.nextTarEntry ?: break
@@ -92,7 +90,7 @@ class LinuxRuntime(private val context: Context) {
             rootfsTar.delete()
         }
         check(isInstalled()) { "Pemeriksaan akhir instalasi gagal." }
-        progress("Linux ARM64 siap digunakan.")
+        progress("Debian 12 ARM64 siap digunakan. Jalankan: apt update")
     }
 
     fun run(command: String, onLine: (String) -> Unit): Int {
