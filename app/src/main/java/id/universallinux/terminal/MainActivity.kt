@@ -35,6 +35,10 @@ class MainActivity : Activity() {
         runtime = LinuxRuntime(this)
         window.statusBarColor = bg
         window.navigationBarColor = bg
+        // Android 15 enforces edge-to-edge for targetSdk 35 unless decor fitting is restored.
+        // Keep the activity content inside system bars so ADJUST_RESIZE can lift the key row
+        // above the on-screen keyboard instead of leaving it behind the IME.
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(true)
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         buildUi()
         refreshStatus()
@@ -82,6 +86,7 @@ class MainActivity : Activity() {
         key("CTRL+C","Aw=="); key("CTRL+D","BA=="); key("TAB","CQ=="); key("ESC","Gw==")
         key("↑","G1tB"); key("↓","G1tC")
         root.addView(keys)
+        root.isFocusableInTouchMode = true
         setContentView(root)
     }
 
