@@ -67,11 +67,15 @@ class MainActivity : Activity() {
             settings.domStorageEnabled=false
             settings.allowFileAccess=true
             settings.allowContentAccess=false
+            isFocusable=true
+            isFocusableInTouchMode=true
+            setOnTouchListener { v, _ -> v.requestFocus(); false }
             webChromeClient=WebChromeClient()
             webViewClient=WebViewClient()
             addJavascriptInterface(TerminalBridge(),"Android")
         }
         root.addView(terminal,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1f))
+        terminal.isFocusableInTouchMode = true
         val keys = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=android.view.Gravity.CENTER_VERTICAL }
         fun key(label:String, payload:String) {
             keys.addView(Button(this@MainActivity).apply {
