@@ -4,6 +4,7 @@ const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(document.getElem
 function fitTerm(){try{fit.fit();if(window.Android)Android.resize(term.rows,term.cols)}catch(e){}}
 window.termWrite=function(b64){const raw=atob(b64),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);term.write(bytes)};
 window.sendTerminalInput=function(b64){if(window.Android)Android.sendInput(b64);term.focus()};
+window.startLinuxShell=function(){if(window.Android){Android.start();term.focus();}};
 window.focusTerminal=function(){term.focus();if(term.textarea)term.textarea.focus()};
 term.onData(data=>{if(window.Android){const bytes=new TextEncoder().encode(data);let binary='';for(const b of bytes)binary+=String.fromCharCode(b);Android.sendInput(btoa(binary));}});
 document.getElementById('terminal').addEventListener('click',window.focusTerminal);
