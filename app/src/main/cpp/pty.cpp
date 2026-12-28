@@ -8,6 +8,7 @@
 #include <vector>
 #include <string>
 #include <cerrno>
+#include <cstring>
 extern "C" JNIEXPORT jintArray JNICALL Java_id_universallinux_terminal_NativePty_spawn(JNIEnv*e,jobject,jobjectArray command,jobjectArray environment,jstring workingDir,jintArray dimensions){
  jsize ac=e->GetArrayLength(command),ec=e->GetArrayLength(environment);std::vector<std::string>a,v;
  for(int i=0;i<ac;i++){jstring s=(jstring)e->GetObjectArrayElement(command,i);const char*p=e->GetStringUTFChars(s,0);a.emplace_back(p);e->ReleaseStringUTFChars(s,p);e->DeleteLocalRef(s);}
