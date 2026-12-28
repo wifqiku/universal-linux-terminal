@@ -18,6 +18,7 @@ class LinuxRuntime(private val context: Context) {
     // Android only permits reliable native execution from PackageManager nativeLibraryDir.
     private val nativeDir = File(context.applicationInfo.nativeLibraryDir)
     private val proot = File(nativeDir, "libproot.so")
+    private val prootLoader = File(nativeDir, "libproot_loader.so")
     private val cache = File(context.cacheDir, "linux-install")
     private val prootZip = File(cache, "proot-aarch64.zip")
     private val rootfsTar = File(cache, "debian-bookworm-aarch64.tar.xz")
@@ -102,7 +103,6 @@ class LinuxRuntime(private val context: Context) {
 
 
     fun interactiveCommand(): Array<String> {
-        val loader = File(nativeDir, "libproot_loader.so").takeIf { it.isFile && it.canExecute() }
         val args = mutableListOf(proot.absolutePath, "--link2symlink", "-0", "-r", rootfs.absolutePath,
             "-b", "/dev", "-b", "/proc", "-b", "/sys", "-w", "/root",
             "/bin/bash", "--login")
@@ -110,7 +110,7 @@ class LinuxRuntime(private val context: Context) {
     }
 
     fun interactiveEnvironment(): Array<String> {
-        val loader = binDir.walkTopDown().firstOrNull { it.isFile && it.name == "loader" }
+        val loader = prootLoader.takeIf { it.isFile && it.canExecute() }
         val env = mutableListOf(
             "HOME=/root", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "TERM=xterm-256color", "LANG=C.UTF-8", "PROOT_TMP_DIR=${cache.absolutePath}"
