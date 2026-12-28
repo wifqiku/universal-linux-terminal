@@ -3,8 +3,11 @@ const term=new Terminal({cursorBlink:true,convertEol:true,scrollback:10000,fontF
 const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(document.getElementById('terminal'));
 function fitTerm(){try{fit.fit();if(window.Android)Android.resize(term.rows,term.cols)}catch(e){}}
 window.termWrite=function(b64){const raw=atob(b64),bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);term.write(bytes)};
+window.sendTerminalInput=function(b64){if(window.Android)Android.sendInput(b64);term.focus()};
+window.focusTerminal=function(){term.focus();if(term.textarea)term.textarea.focus()};
 term.onData(data=>{if(window.Android)Android.sendInput(btoa(unescape(encodeURIComponent(data))))});
+document.getElementById('terminal').addEventListener('click',window.focusTerminal);
 window.addEventListener('resize',fitTerm);
 term.write('\x1b[1;32mUniversal Linux Terminal — Debian 12 ARM64\x1b[0m\r\nStarting interactive PTY…\r\n');
-setTimeout(()=>{fitTerm();Android.start()},300);
+setTimeout(()=>{fitTerm();if(window.Android)Android.start();term.focus()},300);
 </script></body></html>
