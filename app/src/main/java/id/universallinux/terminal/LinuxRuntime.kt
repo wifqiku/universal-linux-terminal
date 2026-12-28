@@ -29,7 +29,12 @@ class LinuxRuntime(private val context: Context) {
     @Volatile var cancelled = false
     @Volatile private var activeProcess: Process? = null
 
-    private fun rootfsComplete(): Boolean =\n        File(rootfs, "etc/debian_version").isFile &&\n        (File(rootfs, "bin/bash").isFile || File(rootfs, "usr/bin/bash").isFile) &&\n        (File(rootfs, "usr/bin/apt").isFile || File(rootfs, "usr/bin/apt-get").isFile)\n\n    fun isInstalled(): Boolean = proot.isFile && rootfsComplete()
+    private fun rootfsComplete(): Boolean =
+        File(rootfs, "etc/debian_version").isFile &&
+        (File(rootfs, "bin/bash").isFile || File(rootfs, "usr/bin/bash").isFile) &&
+        (File(rootfs, "usr/bin/apt").isFile || File(rootfs, "usr/bin/apt-get").isFile)
+
+    fun isInstalled(): Boolean = proot.isFile && rootfsComplete()
 
     fun install(progress: (String) -> Unit) {
         cancelled = false
@@ -37,7 +42,10 @@ class LinuxRuntime(private val context: Context) {
         check(proot.isFile) {
             "File Binary PRoot tidak ditemukan di nativeLibraryDir: ${proot.absolutePath}. Pasang ulang APK resmi yang memuat PRoot ARM64."
         }
-        if (!rootfsComplete()) {\n            // A previous interrupted extraction can leave a version file but no usable shell.\n            // Remove that partial rootfs and extract Debian cleanly on retry.\n            rootfs.deleteRecursively()
+        if (!rootfsComplete()) {
+            // A previous interrupted extraction can leave a version file but no usable shell.
+            // Remove that partial rootfs and extract Debian cleanly on retry.
+            rootfs.deleteRecursively()
             progress("Mengunduh Debian 12 Bookworm ARM64 (sekitar 43 MB)…")
             download(debianUrl, rootfsTar)
             if (!sha256(rootfsTar).equals(debianSha256, true)) { rootfsTar.delete(); error("Checksum Debian tidak cocok. Arsip rusak dan sudah dihapus; coba instalasi ulang dengan jaringan stabil.") }
@@ -83,7 +91,9 @@ class LinuxRuntime(private val context: Context) {
                 destination.setExecutable(source.canExecute(), false)
             }
             val etc = File(staging, "etc"); etc.mkdirs()
-            File(etc, "resolv.conf").apply { delete(); writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n") }
+            File(etc, "resolv.conf").apply { delete(); writeText("nameserver 1.1.1.1
+nameserver 8.8.8.8
+") }
             rootfs.deleteRecursively()
             check(staging.renameTo(rootfs)) { "Tidak dapat mengaktifkan rootfs." }
             rootfsTar.delete()
