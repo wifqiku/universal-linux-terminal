@@ -66,8 +66,8 @@ class LinuxRuntime(private val context: Context) {
             progress("Mengekstrak Debian…")
             val staging = File(base, "rootfs-installing")
             staging.deleteRecursively(); staging.mkdirs()
+            val hardLinks = mutableListOf<Pair<File, String>>()
             TarArchiveInputStream(org.apache.commons.compress.compressors.xz.XZCompressorInputStream(BufferedInputStream(rootfsTar.inputStream()))).use { tar ->
-
                 while (true) {
                     check(!cancelled) { "Instalasi dibatalkan." }
                     val entry = tar.nextTarEntry ?: break
@@ -80,8 +80,20 @@ class LinuxRuntime(private val context: Context) {
                     } else if (entry.isSymbolicLink) {
                         out.parentFile?.mkdirs()
                         android.system.Os.symlink(entry.linkName, out.absolutePath)
+                    } else if (entry.isLink) {
+                        hardLinks.add(out to entry.linkName)
                     }
                 }
+            }
+            // Android app storage may not support real hard links; copy their contents.
+            for ((destination, linkName) in hardLinks) {
+                val source = File(staging, linkName).canonicalFile
+                check(source.path.startsWith(staging.canonicalPath + File.separator) && source.isFile) {
+                    "Hard link rootfs tidak valid: $linkName"
+                }
+                destination.parentFile?.mkdirs()
+                source.copyTo(destination, overwrite = true)
+                destination.setExecutable(source.canExecute(), false)
             }
             val etc = File(staging, "etc"); etc.mkdirs()
             File(etc, "resolv.conf").apply { delete(); writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n") }
@@ -89,7 +101,16 @@ class LinuxRuntime(private val context: Context) {
             check(staging.renameTo(rootfs)) { "Tidak dapat mengaktifkan rootfs." }
             rootfsTar.delete()
         }
-        check(isInstalled()) { "Pemeriksaan akhir instalasi gagal." }
+        val checks = listOf(
+            "PRoot executable" to proot.canExecute(),
+            "/etc/debian_version" to File(rootfs, "etc/debian_version").isFile,
+            "/bin/bash" to (File(rootfs, "bin/bash").exists() || File(rootfs, "usr/bin/bash").exists()),
+            "/usr/bin/apt" to (File(rootfs, "usr/bin/apt").exists() || File(rootfs, "usr/bin/apt-get").exists())
+        )
+        check(checks.all { it.second }) {
+            "Pemeriksaan akhir gagal: " + checks.filterNot { it.second }.joinToString(", ") { it.first } +
+                ". Rootfs mungkin tidak lengkap; tekan Coba Lagi setelah file sementara dibersihkan."
+        }
         progress("Debian 12 ARM64 siap digunakan. Jalankan: apt update")
     }
 
