@@ -1,0 +1,144 @@
+package id.universallinux.terminal
+
+import android.content.Context
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.util.zip.ZipInputStream
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.gzip.GzipCompressorInputStream
+
+class LinuxRuntime(private val context: Context) {
+    private val base = File(context.filesDir, "linux")
+    val rootfs = File(base, "rootfs")
+    private val binDir = File(base, "bin")
+    private val proot = File(binDir, "proot")
+    private val cache = File(context.cacheDir, "linux-install")
+    private val prootZip = File(cache, "proot-aarch64.zip")
+    private val rootfsTar = File(cache, "alpine-minirootfs.tar.gz")
+    private val prootUrl = "https://github.com/ahmed-alnassif/proot/releases/download/v26.10.08-a179d3e/proot-aarch64.zip"
+    private val prootSha256 = "d621d71fb68bf07accbada37ffc4208cf4a963eed70916ee68f848cbd9555cc3"
+    private val alpineBase = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64/"
+    @Volatile var cancelled = false
+
+    fun isInstalled(): Boolean = proot.canExecute() && File(rootfs, "bin/sh").exists()
+
+    fun install(progress: (String) -> Unit) {
+        cancelled = false
+        base.mkdirs(); cache.mkdirs(); binDir.mkdirs()
+        if (!proot.exists() || !proot.canExecute()) {
+            progress("Mengunduh PRoot ARM64…")
+            download(prootUrl, prootZip)
+            check(sha256(prootZip).equals(prootSha256, true)) { "Checksum PRoot tidak cocok. File ditolak." }
+            progress("Memasang PRoot…")
+            ZipInputStream(BufferedInputStream(prootZip.inputStream())).use { zip ->
+                while (true) {
+                    check(!cancelled) { "Instalasi dibatalkan." }
+                    val entry = zip.nextEntry ?: break
+                    val out = File(binDir, entry.name).canonicalFile
+                    check(out.path.startsWith(binDir.canonicalPath + File.separator)) { "Arsip PRoot tidak valid." }
+                    if (entry.isDirectory) out.mkdirs() else {
+                        out.parentFile?.mkdirs()
+                        FileOutputStream(out).use { zip.copyTo(it) }
+                        if (entry.name == "proot" || entry.name.endsWith("/proot") ||
+                            entry.name == "loader" || entry.name.endsWith("/loader") ||
+                            entry.name == "loader32" || entry.name.endsWith("/loader32")) out.setExecutable(true)
+                    }
+                    zip.closeEntry()
+                }
+            }
+            if (!proot.exists()) {
+                val candidate = binDir.walkTopDown().firstOrNull { it.isFile && it.name == "proot" }
+                    ?: error("Binary PRoot tidak ditemukan dalam arsip.")
+                candidate.copyTo(proot, true); proot.setExecutable(true)
+            }
+            prootZip.delete()
+        }
+        if (!File(rootfs, "bin/sh").exists()) {
+            progress("Mengunduh Alpine Linux ARM64 (sekitar 4 MB)…")
+            val name = "alpine-minirootfs-3.25.0-aarch64.tar.gz"
+            val checksumText = URL(alpineBase + name + ".sha256").readText()
+            val expected = checksumText.trim().substringBefore(" ").trim()
+            require(expected.matches(Regex("[a-fA-F0-9]{64}"))) { "Checksum rootfs tidak valid." }
+            download(alpineBase + name, rootfsTar)
+            check(sha256(rootfsTar).equals(expected, true)) { "Checksum rootfs tidak cocok. File ditolak." }
+            progress("Mengekstrak rootfs…")
+            val staging = File(base, "rootfs-installing")
+            staging.deleteRecursively(); staging.mkdirs()
+            TarArchiveInputStream(GzipCompressorInputStream(BufferedInputStream(rootfsTar.inputStream()))).use { tar ->
+                while (true) {
+                    check(!cancelled) { "Instalasi dibatalkan." }
+                    val entry = tar.nextTarEntry ?: break
+                    val out = File(staging, entry.name).canonicalFile
+                    check(out.path.startsWith(staging.canonicalPath + File.separator)) { "Arsip rootfs tidak valid." }
+                    if (entry.isDirectory) out.mkdirs() else if (entry.isFile) {
+                        out.parentFile?.mkdirs()
+                        FileOutputStream(out).use { tar.copyTo(it) }
+                        if ((entry.mode.toInt() and 0b001001001) != 0) out.setExecutable(true, false)
+                    } else if (entry.isSymbolicLink) {
+                        out.parentFile?.mkdirs()
+                        android.system.Os.symlink(entry.linkName, out.absolutePath)
+                    }
+                }
+            }
+            val etc = File(staging, "etc"); etc.mkdirs()
+            File(etc, "resolv.conf").writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\n")
+            rootfs.deleteRecursively()
+            check(staging.renameTo(rootfs)) { "Tidak dapat mengaktifkan rootfs." }
+            rootfsTar.delete()
+        }
+        check(isInstalled()) { "Pemeriksaan akhir instalasi gagal." }
+        progress("Linux ARM64 siap digunakan.")
+    }
+
+    fun run(command: String, onLine: (String) -> Unit): Int {
+        require(isInstalled()) { "Lingkungan Linux belum dipasang. Tekan INSTALL LINUX." }
+        val loader = binDir.walkTopDown().firstOrNull { it.isFile && it.name == "loader" }
+        val args = mutableListOf(proot.absolutePath, "--link2symlink", "-0", "-r", rootfs.absolutePath,
+            "-b", "/dev", "-b", "/proc", "-b", "/sys", "-w", "/root", "/bin/sh", "-lc", command)
+        val pb = ProcessBuilder(args).redirectErrorStream(true)
+        val env = pb.environment()
+        env["PROOT_TMP_DIR"] = cache.absolutePath
+        env["HOME"] = "/root"; env["PATH"] = "/bin:/usr/bin:/sbin:/usr/sbin"
+        env["TERM"] = "xterm-256color"
+        if (loader != null) env["PROOT_LOADER"] = loader.absolutePath
+        val p = pb.start()
+        p.inputStream.bufferedReader().useLines { lines -> lines.forEach(onLine) }
+        return p.waitFor()
+    }
+
+    private fun download(url: String, target: File) {
+        target.parentFile?.mkdirs()
+        val tmp = File(target.parentFile, target.name + ".part")
+        tmp.delete()
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 20000; c.readTimeout = 60000
+        c.setRequestProperty("User-Agent", "UniversalLinuxTerminal/0.2")
+        try {
+            c.connect()
+            check(c.responseCode in 200..299) { "Unduhan gagal: HTTP ${c.responseCode}" }
+            c.inputStream.use { input -> FileOutputStream(tmp).use { output ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    check(!cancelled) { "Unduhan dibatalkan." }
+                    val n = input.read(buf); if (n < 0) break
+                    output.write(buf, 0, n)
+                }
+            } }
+            check(tmp.length() > 0) { "File unduhan kosong." }
+            check(tmp.renameTo(target)) { "Gagal menyimpan file unduhan." }
+        } finally { c.disconnect(); tmp.delete() }
+    }
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) { val n = input.read(buffer); if (n < 0) break; digest.update(buffer, 0, n) }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+}
