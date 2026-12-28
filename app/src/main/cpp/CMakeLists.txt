@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(universallinuxpty)
+add_library(universallinuxpty SHARED pty.cpp)
+find_library(log-lib log)
+target_link_libraries(universallinuxpty ${log-lib})
