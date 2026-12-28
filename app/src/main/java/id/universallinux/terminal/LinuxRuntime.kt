@@ -23,6 +23,7 @@ class LinuxRuntime(private val context: Context) {
     private val prootSha256 = "d621d71fb68bf07accbada37ffc4208cf4a963eed70916ee68f848cbd9555cc3"
     private val alpineBase = "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64/"
     @Volatile var cancelled = false
+    @Volatile private var activeProcess: Process? = null
 
     fun isInstalled(): Boolean = proot.canExecute() && File(rootfs, "bin/sh").exists()
 
@@ -106,11 +107,14 @@ class LinuxRuntime(private val context: Context) {
         env["TERM"] = "xterm-256color"
         if (loader != null) env["PROOT_LOADER"] = loader.absolutePath
         val p = pb.start()
-        p.inputStream.bufferedReader().useLines { lines -> lines.forEach(onLine) }
-        return p.waitFor()
+        activeProcess = p
+        try {
+            p.inputStream.bufferedReader().useLines { lines -> lines.forEach(onLine) }
+            return p.waitFor()
+        } finally { activeProcess = null }
     }
 
-    private fun download(url: String, target: File) {
+    fun stop() { activeProcess?.destroyForcibly(); cancelled = true }\n\n    private fun download(url: String, target: File) {
         target.parentFile?.mkdirs()
         val tmp = File(target.parentFile, target.name + ".part")
         tmp.delete()
