@@ -93,6 +93,25 @@ class LinuxRuntime(private val context: Context) {
         progress("Debian 12 ARM64 siap digunakan. Jalankan: apt update")
     }
 
+
+    fun interactiveCommand(): Array<String> {
+        val loader = binDir.walkTopDown().firstOrNull { it.isFile && it.name == "loader" }
+        val args = mutableListOf(proot.absolutePath, "--link2symlink", "-0", "-r", rootfs.absolutePath,
+            "-b", "/dev", "-b", "/proc", "-b", "/sys", "-w", "/root",
+            "/bin/bash", "--login")
+        return args.toTypedArray()
+    }
+
+    fun interactiveEnvironment(): Array<String> {
+        val loader = binDir.walkTopDown().firstOrNull { it.isFile && it.name == "loader" }
+        val env = mutableListOf(
+            "HOME=/root", "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "TERM=xterm-256color", "LANG=C.UTF-8", "PROOT_TMP_DIR=${cache.absolutePath}"
+        )
+        if (loader != null) env.add("PROOT_LOADER=${loader.absolutePath}")
+        return env.toTypedArray()
+    }
+
     fun run(command: String, onLine: (String) -> Unit): Int {
         require(isInstalled()) { "Lingkungan Linux belum dipasang. Tekan INSTALL LINUX." }
         val loader = binDir.walkTopDown().firstOrNull { it.isFile && it.name == "loader" }
