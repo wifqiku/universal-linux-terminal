@@ -49,6 +49,17 @@ jobs:
           file app/src/main/jniLibs/arm64-v8a/*
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
+      - name: Verify APK contains executable ARM64 PRoot
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          unzip -l "$APK" | grep -E 'lib/arm64-v8a/libproot\.so'
+          mkdir -p /tmp/apk-check
+          unzip -oq "$APK" 'lib/arm64-v8a/libproot.so' -d /tmp/apk-check
+          test -s /tmp/apk-check/lib/arm64-v8a/libproot.so
+          file /tmp/apk-check/lib/arm64-v8a/libproot.so
+          readelf -h /tmp/apk-check/lib/arm64-v8a/libproot.so | grep -E 'Class:|Machine:'
       - uses: actions/upload-artifact@v4
         with:
           name: universal-linux-terminal-pty-debug
